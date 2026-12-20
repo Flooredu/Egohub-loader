@@ -1,9 +1,11 @@
-print("[EGO] Ego dropzone loader executed successfully.")
+print("[EGO] Ego Hub loader executed successfully.")
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local env = _G
 if typeof(getgenv) == "function" then
@@ -119,6 +121,64 @@ local function loadKey()
 	return nil
 end
 
+local function getCustomAsset()
+	local fn = lookupGlobal("getcustomasset") or lookupGlobal("get_custom_asset")
+	return type(fn) == "function" and fn or nil
+end
+
+local function imageFileName(key)
+	return "EgoLoader_pic_v2_" .. key .. ".png"
+end
+
+local function cachedImage(key)
+	local getAsset = getCustomAsset()
+	if not getAsset then
+		return nil
+	end
+	local file = imageFileName(key)
+	local isFile = lookupGlobal("isfile")
+	if type(isFile) == "function" then
+		local ok, exists = pcall(isFile, file)
+		if not (ok and exists) then
+			return nil
+		end
+	end
+	local ok, asset = pcall(getAsset, file)
+	if ok and type(asset) == "string" then
+		return asset
+	end
+	return nil
+end
+
+local function downloadImage(key)
+	local cached = cachedImage(key)
+	if cached then
+		return cached
+	end
+	local getAsset = getCustomAsset()
+	local write = lookupGlobal("writefile")
+	if not getAsset or type(write) ~= "function" then
+		return nil
+	end
+	local body = httpRequest({
+		Url = AUTH.WorkerUrl .. "/image/" .. key,
+		Method = "GET",
+		Headers = { Accept = "image/png" },
+	})
+	if type(body) ~= "string" or body == "" then
+		return nil
+	end
+	local file = imageFileName(key)
+	if not pcall(write, file, body) then
+		return nil
+	end
+	local ok, asset = pcall(getAsset, file)
+	if ok and type(asset) == "string" then
+		return asset
+	end
+	return nil
+end
+
 local function friendlyError(code)
 	if type(code) ~= "string" then
 		return "Authentication failed."
@@ -161,9 +221,13 @@ local function authenticate(key)
 	return data
 end
 
-local function downloadScript(token)
+local function downloadScript(token, gameKey)
+	local url = AUTH.WorkerUrl .. "/script"
+	if gameKey and gameKey ~= "" then
+		url = url .. "?game=" .. tostring(gameKey)
+	end
 	local body, status = httpRequest({
-		Url = AUTH.WorkerUrl .. "/script",
+		Url = url,
 		Method = "GET",
 		Headers = {
 			Authorization = "Bearer " .. token,
@@ -254,10 +318,15 @@ local function makeWindow()
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 999999
+	pcall(function()
+		gui.ScreenInsets = Enum.ScreenInsets.None
+	end)
 	gui.Parent = PlayerGui
 
 	local WINDOW_W = 384
 	local WINDOW_H = 222
+	local PRODUCTS_W = 660
+	local PRODUCTS_H = 420
 	local TOPBAR_H = 44
 	local PAD = 16
 
@@ -269,6 +338,9 @@ local function makeWindow()
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, gui)
+
+	local windowScale = Instance.new("UIScale")
+	windowScale.Parent = window
 
 	for index = 4, 1, -1 do
 		local shadow = new("Frame", {
@@ -366,7 +438,7 @@ local function makeWindow()
 		Size = UDim2.fromOffset(120, TOPBAR_H),
 		Position = UDim2.fromOffset(PAD + 53, 0),
 		BackgroundTransparency = 1,
-		Text = "dropdown",
+		Text = "Hub",
 		TextColor3 = T.sub,
 		Font = FONT,
 		TextSize = 13,
@@ -375,18 +447,133 @@ local function makeWindow()
 	}, topbar)
 
 	new("TextLabel", {
-		Size = UDim2.fromOffset(60, TOPBAR_H),
-		Position = UDim2.new(1, -PAD - 26 - 8 - 60, 0, 0),
+		Size = UDim2.fromOffset(150, TOPBAR_H),
+		Position = UDim2.new(1, -PAD - 26 - 8 - 150, 0, 0),
 		BackgroundTransparency = 1,
-		Text = "loader",
-		TextColor3 = T.faint,
+		Text = LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName or LocalPlayer.Name,
+		TextColor3 = T.sub,
 		Font = FONT,
-		TextSize = 11,
+		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
 	}, topbar)
 
 	local closed = false
+
+	local function viewportSize()
+		local camera = workspace.CurrentCamera
+		return camera and camera.ViewportSize or Vector2.new(1920, 1080)
+	end
+
+	local function updateWindowScale()
+		local viewport = viewportSize()
+		local width = math.max(window.Size.X.Offset, 1)
+		local height = math.max(window.Size.Y.Offset, 1)
+		local scale = math.min(1, (viewport.X - 24) / width, (viewport.Y - 24) / height)
+		windowScale.Scale = math.clamp(scale, 0.4, 1)
+	end
+
+	local function clampWindow()
+		local viewport = viewportSize()
+		local absolute = window.AbsoluteSize
+		local position = window.Position
+		local anchor = window.AnchorPoint
+		local baseX = viewport.X * position.X.Scale
+		local baseY = viewport.Y * position.Y.Scale
+		local minX = absolute.X * anchor.X - baseX
+		local maxX = viewport.X - absolute.X + absolute.X * anchor.X - baseX
+		local minY = absolute.Y * anchor.Y - baseY
+		local maxY = viewport.Y - absolute.Y + absolute.Y * anchor.Y - baseY
+		if minX > maxX then
+			minX, maxX = maxX, minX
+		end
+		if minY > maxY then
+			minY, maxY = maxY, minY
+		end
+		local x = math.clamp(position.X.Offset, minX, maxX)
+		local y = math.clamp(position.Y.Offset, minY, maxY)
+		if x ~= position.X.Offset or y ~= position.Y.Offset then
+			window.Position = UDim2.new(position.X.Scale, x, position.Y.Scale, y)
+		end
+	end
+
+	local function refreshWindow()
+		updateWindowScale()
+		clampWindow()
+	end
+
+	local viewportConnection = nil
+	local function watchViewport()
+		if closed then
+			return
+		end
+		if viewportConnection then
+			viewportConnection:Disconnect()
+			viewportConnection = nil
+		end
+		local camera = workspace.CurrentCamera
+		if camera then
+			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+				if closed then
+					return
+				end
+				refreshWindow()
+			end)
+		end
+		if not closed then
+			refreshWindow()
+		end
+	end
+	watchViewport()
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport)
+	task.defer(refreshWindow)
+
+	local savedMouseBehavior = UserInputService.MouseBehavior
+	local savedMouseIcon = UserInputService.MouseIconEnabled
+
+	local INPUT_LOCK_BIND = "EgoLoaderInputLock"
+
+	local function restoreInput()
+		pcall(function()
+			RunService:UnbindFromRenderStep(INPUT_LOCK_BIND)
+		end)
+		pcall(function()
+			UserInputService.MouseBehavior = savedMouseBehavior
+			UserInputService.MouseIconEnabled = savedMouseIcon
+		end)
+	end
+
+	local function lockStep()
+		if closed then
+			pcall(function()
+				RunService:UnbindFromRenderStep(INPUT_LOCK_BIND)
+			end)
+			return
+		end
+		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+			pcall(function()
+				UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			end)
+		end
+		if not UserInputService.MouseIconEnabled then
+			pcall(function()
+				UserInputService.MouseIconEnabled = true
+			end)
+		end
+	end
+
+	pcall(function()
+		RunService:UnbindFromRenderStep(INPUT_LOCK_BIND)
+	end)
+	RunService:BindToRenderStep(INPUT_LOCK_BIND, Enum.RenderPriority.Camera.Value + 10, lockStep)
+
+	pcall(function()
+		gui.Destroying:Connect(function()
+			closed = true
+			restoreInput()
+		end)
+	end)
 
 	local close = new("TextButton", {
 		Size = UDim2.fromOffset(26, 26),
@@ -407,31 +594,114 @@ local function makeWindow()
 	end)
 	close.MouseButton1Click:Connect(function()
 		closed = true
+		restoreInput()
 		gui:Destroy()
 	end)
+
+	local timerPill = new("Frame", {
+		Size = UDim2.fromOffset(176, 24),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = T.field,
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 4,
+	}, topbar)
+	corner(timerPill, 4)
+	stroke(timerPill, T.line, 1, 0.45)
+
+	local timerRing = new("Frame", {
+		Size = UDim2.fromOffset(10, 10),
+		Position = UDim2.fromOffset(10, 7),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+	}, timerPill)
+	corner(timerRing, 5)
+	stroke(timerRing, T.accent, 1.3, 0)
+	new("Frame", {
+		Size = UDim2.fromOffset(1, 4),
+		Position = UDim2.fromOffset(14, 9),
+		BackgroundColor3 = T.accent,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, timerPill)
+
+	local timerLabel = new("TextLabel", {
+		Size = UDim2.new(1, -32, 1, 0),
+		Position = UDim2.fromOffset(26, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextColor3 = T.accent,
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 5,
+	}, timerPill)
 
 	local dragging = false
 	local dragStart = nil
 	local dragOrigin = nil
-	topbar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		then
-			dragging = true
-			dragStart = input.Position
-			dragOrigin = window.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
+
+	local function isInteractiveAt(position)
+		local ok, objects = pcall(function()
+			return PlayerGui:GetGuiObjectsAtPosition(position.X, position.Y)
+		end)
+		if not ok or type(objects) ~= "table" then
+			return false
 		end
+		for _, object in ipairs(objects) do
+			if object:IsDescendantOf(window) then
+				local node = object
+				while node and node ~= window do
+					if
+						node:IsA("TextButton")
+						or node:IsA("ImageButton")
+						or node:IsA("TextBox")
+					then
+						return true
+					end
+					node = node.Parent
+				end
+			end
+		end
+		return false
+	end
+
+	local function insideWindow(position)
+		local absolute = window.AbsolutePosition
+		local size = window.AbsoluteSize
+		return position.X >= absolute.X
+			and position.X <= absolute.X + size.X
+			and position.Y >= absolute.Y
+			and position.Y <= absolute.Y + size.Y
+	end
+
+	UserInputService.InputBegan:Connect(function(input)
+		if
+			input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		if not insideWindow(input.Position) then
+			return
+		end
+		if isInteractiveAt(input.Position) then
+			return
+		end
+		dragging = true
+		dragStart = input.Position
+		dragOrigin = window.Position
 	end)
-	topbar.InputChanged:Connect(function(input)
+
+	UserInputService.InputChanged:Connect(function(input)
 		if not dragging then
 			return
 		end
-		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+		if
+			input.UserInputType ~= Enum.UserInputType.MouseMovement
 			and input.UserInputType ~= Enum.UserInputType.Touch
 		then
 			return
@@ -443,6 +713,19 @@ local function makeWindow()
 			dragOrigin.Y.Scale,
 			dragOrigin.Y.Offset + delta.Y
 		)
+		clampWindow()
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if not dragging then
+			return
+		end
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = false
+		end
 	end)
 
 	local entryView = new("Frame", {
@@ -451,16 +734,6 @@ local function makeWindow()
 		Position = UDim2.fromOffset(0, TOPBAR_H),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ZIndex = 4,
-	}, main)
-
-	local infoView = new("Frame", {
-		Name = "InfoView",
-		Size = UDim2.new(1, 0, 1, -TOPBAR_H),
-		Position = UDim2.fromOffset(0, TOPBAR_H),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Visible = false,
 		ZIndex = 4,
 	}, main)
 
@@ -535,103 +808,223 @@ local function makeWindow()
 	buttonGradient.Parent = button
 	local buttonStroke = stroke(button, mix(T.accent, T.accent2, 0.5), 1, 0.35)
 
-	new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 14),
-		Position = UDim2.fromOffset(PAD, 12),
+	local infoView = new("Frame", {
+		Name = "InfoView",
+		Size = UDim2.new(1, 0, 1, -TOPBAR_H),
+		Position = UDim2.fromOffset(0, TOPBAR_H),
 		BackgroundTransparency = 1,
-		Text = "LICENSE ACTIVE",
-		TextColor3 = T.sub,
-		Font = FONT_BOLD,
-		TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		BorderSizePixel = 0,
+		Visible = false,
 		ZIndex = 4,
+	}, main)
+
+	new("TextLabel", {
+		Size = UDim2.new(1, -PAD * 2, 0, 30),
+		Position = UDim2.fromOffset(PAD, 18),
+		BackgroundTransparency = 1,
+		Text = "Your Games",
+		TextColor3 = T.text,
+		Font = FONT_BOLD,
+		TextSize = 24,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 5,
 	}, infoView)
 
-	local appLabel = new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 20),
-		Position = UDim2.fromOffset(PAD, 30),
+	new("TextLabel", {
+		Size = UDim2.new(1, -PAD * 2, 0, 16),
+		Position = UDim2.fromOffset(PAD, 50),
 		BackgroundTransparency = 1,
-		Text = "",
-		TextColor3 = T.text,
+		Text = "Choose a game to launch.",
+		TextColor3 = T.sub,
 		Font = FONT,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 4,
-	}, infoView)
-
-	local timeLabel = new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 34),
-		Position = UDim2.fromOffset(PAD, 54),
-		BackgroundTransparency = 1,
-		Text = "",
-		TextColor3 = T.accent,
-		Font = FONT_BOLD,
-		TextSize = 24,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 4,
-	}, infoView)
-
-	new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 12),
-		Position = UDim2.fromOffset(PAD, 88),
-		BackgroundTransparency = 1,
-		Text = "TIME REMAINING",
-		TextColor3 = T.faint,
-		Font = FONT,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 4,
+		ZIndex = 5,
 	}, infoView)
 
 	local infoStatus = new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 18),
-		Position = UDim2.fromOffset(PAD, 104),
+		Size = UDim2.new(1, -PAD * 2, 0, 14),
+		Position = UDim2.fromOffset(PAD, PRODUCTS_H - 78),
 		BackgroundTransparency = 1,
 		Text = "",
 		TextColor3 = T.bad,
 		Font = FONT,
 		TextSize = 11,
 		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 4,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
 	}, infoView)
-
-	local launchButton = new("TextButton", {
-		Size = UDim2.new(1, -PAD * 2, 0, 38),
-		Position = UDim2.fromOffset(PAD, 126),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-		Text = "LAUNCH",
-		TextColor3 = T.base,
-		Font = FONT_BOLD,
-		TextSize = 13,
-		AutoButtonColor = false,
-		ZIndex = 4,
-	}, infoView)
-	corner(launchButton, 3)
-	local launchGradient = Instance.new("UIGradient")
-	launchGradient.Color = ColorSequence.new(T.accent, T.accent2)
-	launchGradient.Rotation = 90
-	launchGradient.Parent = launchButton
-	local launchStroke = stroke(launchButton, mix(T.accent, T.accent2, 0.5), 1, 0.35)
 
 	local backButton = new("TextButton", {
 		Size = UDim2.new(1, -PAD * 2, 0, 18),
-		Position = UDim2.fromOffset(PAD, 170),
+		Position = UDim2.fromOffset(PAD, PRODUCTS_H - 36),
 		BackgroundTransparency = 1,
 		Text = "Use a different key",
 		TextColor3 = T.sub,
 		Font = FONT,
 		TextSize = 11,
 		AutoButtonColor = false,
-		ZIndex = 4,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
 	}, infoView)
 
-	local INFO_H = 246
 	local busy = false
 	local infoBusy = false
 	local currentKey = nil
 	local countdownToken = 0
+	local launch
+	local launchButtons = {}
+	local productImages = {}
+
+	local PRODUCTS = {
+		{ name = "Operation One", tag = "O1", key = "operationone" },
+		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
+		{ name = "Rob Rush", tag = "RR", key = "robrush" },
+	}
+
+	local listTop = 86
+	local cardHeight = 62
+	local cardGap = 10
+
+	for index, product in ipairs(PRODUCTS) do
+		local cardY = listTop + (index - 1) * (cardHeight + cardGap)
+		local card = new("Frame", {
+			Size = UDim2.new(1, -PAD * 2, 0, cardHeight),
+			Position = UDim2.fromOffset(PAD, cardY),
+			BackgroundColor3 = T.panel,
+			BackgroundTransparency = 0.02,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+		}, infoView)
+		corner(card, 6)
+		stroke(card, T.line, 1, 0.35)
+
+		local thumb = new("Frame", {
+			Size = UDim2.fromOffset(46, 46),
+			Position = UDim2.fromOffset(8, 8),
+			BackgroundColor3 = T.accent,
+			BorderSizePixel = 0,
+			ZIndex = 6,
+		}, card)
+		corner(thumb, 4)
+		local thumbGradient = Instance.new("UIGradient")
+		thumbGradient.Color = ColorSequence.new(T.accent, T.accent2)
+		thumbGradient.Rotation = 45
+		thumbGradient.Parent = thumb
+		new("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = product.tag,
+			TextColor3 = T.base,
+			Font = FONT_BOLD,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 7,
+		}, thumb)
+		local productImage = new("ImageLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = "",
+			ScaleType = Enum.ScaleType.Crop,
+			ZIndex = 8,
+		}, thumb)
+		productImages[product.key] = productImage
+
+		new("TextLabel", {
+			Size = UDim2.new(1, -196, 0, 18),
+			Position = UDim2.fromOffset(66, 22),
+			BackgroundTransparency = 1,
+			Text = product.name,
+			TextColor3 = T.text,
+			Font = FONT_BOLD,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		}, card)
+
+		local launchButton = new("TextButton", {
+			Size = UDim2.fromOffset(112, 36),
+			Position = UDim2.new(1, -124, 0, 13),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Active = true,
+			ZIndex = 6,
+		}, card)
+		corner(launchButton, 6)
+		local launchGradient = Instance.new("UIGradient")
+		launchGradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, T.field),
+			ColorSequenceKeypoint.new(1, T.panelHi),
+		})
+		launchGradient.Rotation = 90
+		launchGradient.Parent = launchButton
+		local launchStroke = stroke(launchButton, T.accent, 1, 0.35)
+
+		local launchLabel = new("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "Launch",
+			TextColor3 = T.text,
+			Font = FONT_BOLD,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 7,
+		}, launchButton)
+
+		local launchable = product.key == "operationone"
+			or product.key == "phantomforces"
+			or product.key == "robrush"
+		launchButton.Active = launchable
+		if launchable then
+			launchButtons[#launchButtons + 1] = { button = launchButton, label = launchLabel, key = product.key }
+			launchButton.MouseEnter:Connect(function()
+				if infoBusy then
+					return
+				end
+				launchStroke.Transparency = 0.05
+				launchGradient.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, T.line),
+					ColorSequenceKeypoint.new(1, T.field),
+				})
+			end)
+			launchButton.MouseLeave:Connect(function()
+				launchStroke.Transparency = 0.35
+				launchGradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, T.field),
+			ColorSequenceKeypoint.new(1, T.panelHi),
+		})
+			end)
+			launchButton.MouseButton1Click:Connect(function()
+				launch(product.key)
+			end)
+		end
+	end
+
+	local function setLaunchState(text, active, gameKey)
+		for _, entry in ipairs(launchButtons) do
+			if not gameKey or entry.key == gameKey then
+				entry.button.Active = active
+				entry.label.Text = text
+				entry.label.TextColor3 = active and T.text or T.sub
+			end
+		end
+	end
+
+	local function loadProductImages()
+		for key, label in pairs(productImages) do
+			task.spawn(function()
+				local asset = downloadImage(key)
+				if asset and label.Parent then
+					label.Image = asset
+				end
+			end)
+		end
+	end
 
 	local function setStatus(text, color)
 		status.Text = text
@@ -647,16 +1040,16 @@ local function makeWindow()
 		local myToken = countdownToken
 		expiresAt = tonumber(expiresAt)
 		if not expiresAt then
-			timeLabel.Text = "ACTIVE"
-			timeLabel.TextColor3 = T.accent
+			timerLabel.Text = "Lifetime"
+			timerLabel.TextColor3 = T.accent
 			return
 		end
 		task.spawn(function()
-			while myToken == countdownToken and timeLabel.Parent do
+			while myToken == countdownToken and timerLabel.Parent do
 				local remaining = expiresAt / 1000 - workspace:GetServerTimeNow()
 				if remaining <= 0 then
-					timeLabel.Text = "EXPIRED"
-					timeLabel.TextColor3 = T.bad
+					timerLabel.Text = "Expired"
+					timerLabel.TextColor3 = T.bad
 					return
 				end
 				local seconds = math.max(0, math.floor(remaining))
@@ -664,23 +1057,23 @@ local function makeWindow()
 				local hours = math.floor((seconds % 86400) / 3600)
 				local minutes = math.floor((seconds % 3600) / 60)
 				if days > 0 then
-					timeLabel.Text = string.format("%dd %dh %dm %ds", days, hours, minutes, seconds % 60)
+					timerLabel.Text = string.format("%dd %dh %dm %ds left", days, hours, minutes, seconds % 60)
 				elseif hours > 0 then
-					timeLabel.Text = string.format("%dh %dm %ds", hours, minutes, seconds % 60)
+					timerLabel.Text = string.format("%dh %dm %ds left", hours, minutes, seconds % 60)
 				else
-					timeLabel.Text = string.format("%dm %ds", minutes, seconds % 60)
+					timerLabel.Text = string.format("%dm %ds left", minutes, seconds % 60)
 				end
-				timeLabel.TextColor3 = T.accent
+				timerLabel.TextColor3 = T.accent
 				task.wait(1)
 			end
 		end)
 	end
 
-	local function runMain(token, onError)
+	local function runMain(token, gameKey, onError)
 		if closed then
 			return
 		end
-		local source, err = downloadScript(token)
+		local source, err = downloadScript(token, gameKey)
 		if not source then
 			if onError then
 				onError(tostring(err))
@@ -704,21 +1097,26 @@ local function makeWindow()
 		infoStatus.Text = "Loaded. Starting..."
 		infoStatus.TextColor3 = T.good
 		task.wait(0.2)
+		closed = true
+		restoreInput()
 		gui:Destroy()
 		pcall(fn)
 	end
 
 	local function showInfo(key, auth)
 		currentKey = key
-		appLabel.Text = tostring(auth.app or auth.subscription or "License")
 		infoStatus.Text = ""
-		launchButton.Text = "LAUNCH"
-		launchButton.Active = true
+		infoStatus.TextColor3 = T.sub
+		setLaunchState("Launch", true)
 		infoBusy = false
 		entryView.Visible = false
 		infoView.Visible = true
-		window.Size = UDim2.fromOffset(WINDOW_W, INFO_H)
+		timerPill.Visible = true
+		window.Size = UDim2.fromOffset(PRODUCTS_W, PRODUCTS_H)
+		window.Position = UDim2.fromScale(0.5, 0.5)
+		refreshWindow()
 		startCountdown(auth.expiresAt)
+		loadProductImages()
 	end
 
 	local function attempt()
@@ -749,12 +1147,12 @@ local function makeWindow()
 		end)
 	end
 
-	local function launch()
+	launch = function(gameKey)
 		if infoBusy or closed or not currentKey then
 			return
 		end
 		infoBusy = true
-		launchButton.Text = "LAUNCHING..."
+		setLaunchState("Launching...", false, gameKey)
 		infoStatus.Text = "Verifying key..."
 		infoStatus.TextColor3 = T.sub
 		task.spawn(function()
@@ -764,18 +1162,17 @@ local function makeWindow()
 			end
 			if not auth then
 				infoBusy = false
-				launchButton.Text = "LAUNCH"
+				setLaunchState("Launch", true, gameKey)
 				infoStatus.Text = tostring(err)
 				infoStatus.TextColor3 = T.bad
 				return
 			end
-			appLabel.Text = tostring(auth.app or auth.subscription or "License")
 			startCountdown(auth.expiresAt)
 			infoStatus.Text = "Downloading..."
 			infoStatus.TextColor3 = T.good
-			runMain(auth.token, function(message)
+			runMain(auth.token, gameKey, function(message)
 				infoBusy = false
-				launchButton.Text = "LAUNCH"
+				setLaunchState("Launch", true, gameKey)
 				infoStatus.Text = tostring(message)
 				infoStatus.TextColor3 = T.bad
 			end)
@@ -793,17 +1190,6 @@ local function makeWindow()
 		buttonGradient.Color = ColorSequence.new(T.accent, T.accent2)
 		buttonStroke.Transparency = 0.35
 	end)
-	launchButton.MouseEnter:Connect(function()
-		if infoBusy then
-			return
-		end
-		launchGradient.Color = ColorSequence.new(T.accent2, T.accent)
-		launchStroke.Transparency = 0.1
-	end)
-	launchButton.MouseLeave:Connect(function()
-		launchGradient.Color = ColorSequence.new(T.accent, T.accent2)
-		launchStroke.Transparency = 0.35
-	end)
 	backButton.MouseEnter:Connect(function()
 		backButton.TextColor3 = T.text
 	end)
@@ -817,7 +1203,6 @@ local function makeWindow()
 			attempt()
 		end
 	end)
-	launchButton.MouseButton1Click:Connect(launch)
 	backButton.MouseButton1Click:Connect(function()
 		if infoBusy then
 			return
@@ -825,8 +1210,14 @@ local function makeWindow()
 		stopCountdown()
 		infoView.Visible = false
 		entryView.Visible = true
+		timerPill.Visible = false
+		timerLabel.Text = ""
+		setLaunchState("Launch", true)
 		window.Size = UDim2.fromOffset(WINDOW_W, WINDOW_H)
+		window.Position = UDim2.fromScale(0.5, 0.5)
+		refreshWindow()
 		setStatus("Enter a key to continue.", T.sub)
+		infoStatus.Text = ""
 	end)
 
 	return gui
