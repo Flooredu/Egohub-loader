@@ -326,7 +326,7 @@ local function makeWindow()
 	local WINDOW_W = 384
 	local WINDOW_H = 222
 	local PRODUCTS_W = 660
-	local PRODUCTS_H = 420
+	local PRODUCTS_H = 492
 	local TOPBAR_H = 44
 	local PAD = 16
 
@@ -877,6 +877,7 @@ local function makeWindow()
 	local productImages = {}
 
 	local PRODUCTS = {
+		{ name = "Dropzone", tag = "DZ", key = "dropzone" },
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
 		{ name = "Rob Rush", tag = "RR", key = "robrush" },
@@ -976,7 +977,8 @@ local function makeWindow()
 			ZIndex = 7,
 		}, launchButton)
 
-		local launchable = product.key == "operationone"
+		local launchable = product.key == "dropzone"
+			or product.key == "operationone"
 			or product.key == "phantomforces"
 			or product.key == "robrush"
 		launchButton.Active = launchable
