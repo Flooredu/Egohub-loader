@@ -127,7 +127,7 @@ local function getCustomAsset()
 end
 
 local function imageFileName(key)
-	return "EgoLoader_pic_v2_" .. key .. ".png"
+	return "EgoLoader_pic_v3_" .. key .. ".png"
 end
 
 local function cachedImage(key)
@@ -880,7 +880,7 @@ local function makeWindow()
 		{ name = "Dropzone", tag = "DZ", key = "dropzone" },
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
-		{ name = "Rob Rush", tag = "RR", key = "robrush" },
+		{ name = "Crime Rush", tag = "CR", key = "robrush" },
 	}
 
 	local listTop = 86
