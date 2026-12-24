@@ -880,7 +880,7 @@ local function makeWindow()
 		{ name = "Dropzone", tag = "DZ", key = "dropzone" },
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
-		{ name = "Crime Rush", tag = "CR", key = "crimerush" },
+		{ name = "Rob Rush", tag = "RR", key = "robrush" },
 	}
 
 	local listTop = 86
@@ -980,7 +980,7 @@ local function makeWindow()
 		local launchable = product.key == "dropzone"
 			or product.key == "operationone"
 			or product.key == "phantomforces"
-			or product.key == "crimerush"
+			or product.key == "robrush"
 		launchButton.Active = launchable
 		if launchable then
 			launchButtons[#launchButtons + 1] = { button = launchButton, label = launchLabel, key = product.key }
