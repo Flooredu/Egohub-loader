@@ -749,12 +749,15 @@ local function makeWindow()
 		ZIndex = 4,
 	}, entryView)
 
+	local keyValue = loadKey() or ""
+	local showKey = false
+
 	local box = new("TextBox", {
 		Size = UDim2.new(1, -PAD * 2, 0, 36),
 		Position = UDim2.fromOffset(PAD, 32),
 		BackgroundColor3 = T.field,
 		BorderSizePixel = 0,
-		Text = loadKey() or "",
+		Text = "",
 		PlaceholderText = "Enter your license key",
 		PlaceholderColor3 = T.sub,
 		TextColor3 = T.text,
@@ -765,21 +768,131 @@ local function makeWindow()
 		ZIndex = 4,
 	}, entryView)
 	corner(box, 3)
+	new("UIPadding", {
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 42),
+	}, box)
 	local boxStroke = stroke(box, T.line, 1, 0.45)
+
+	local eyeButton = new("TextButton", {
+		Name = "ToggleKeyVisibility",
+		Size = UDim2.fromOffset(32, 32),
+		Position = UDim2.new(1, -PAD - 34, 0, 34),
+		BackgroundColor3 = T.fieldHi,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Active = true,
+		ZIndex = 6,
+	}, entryView)
+	corner(eyeButton, 4)
+	local eyeIcon = new("Frame", {
+		Size = UDim2.fromOffset(22, 20),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	}, eyeButton)
+	local eyeRim = new("Frame", {
+		Size = UDim2.fromOffset(20, 12),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	}, eyeIcon)
+	corner(eyeRim, 6)
+	local eyeRimStroke = stroke(eyeRim, T.sub, 1.7, 0)
+	local eyePupil = new("Frame", {
+		Size = UDim2.fromOffset(6, 6),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = T.sub,
+		BorderSizePixel = 0,
+		ZIndex = 8,
+	}, eyeIcon)
+	corner(eyePupil, 3)
+	local eyePupilDot = new("Frame", {
+		Size = UDim2.fromOffset(2, 2),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = T.base,
+		BorderSizePixel = 0,
+		ZIndex = 9,
+	}, eyePupil)
+	corner(eyePupilDot, 1)
+	local eyeSlash = new("Frame", {
+		Size = UDim2.fromOffset(25, 2),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = T.sub,
+		BorderSizePixel = 0,
+		Rotation = -45,
+		ZIndex = 10,
+	}, eyeIcon)
+	corner(eyeSlash, 1)
+
+	local function renderKeyBox(forceReveal)
+		local revealed = showKey or forceReveal == true
+		if revealed then
+			box.Text = keyValue
+		elseif keyValue ~= "" then
+			box.Text = string.rep("•", math.min(#keyValue, 32))
+		else
+			box.Text = ""
+		end
+		eyeSlash.Visible = not showKey
+		local iconColor = showKey and T.accent or T.sub
+		eyeRimStroke.Color = iconColor
+		eyePupil.BackgroundColor3 = iconColor
+		eyeSlash.BackgroundColor3 = iconColor
+	end
+
 	box.Focused:Connect(function()
+		renderKeyBox(true)
 		boxStroke.Color = T.accent
 		boxStroke.Transparency = 0.15
 	end)
 	box.FocusLost:Connect(function()
+		keyValue = box.Text
 		boxStroke.Color = T.line
 		boxStroke.Transparency = 0.45
+		if not showKey then
+			renderKeyBox(false)
+		end
 	end)
+	eyeButton.MouseEnter:Connect(function()
+		eyeButton.BackgroundTransparency = 0.35
+		eyeRimStroke.Color = T.accent
+		eyePupil.BackgroundColor3 = T.accent
+		eyeSlash.BackgroundColor3 = T.accent
+	end)
+	eyeButton.MouseLeave:Connect(function()
+		eyeButton.BackgroundTransparency = 1
+		local iconColor = showKey and T.accent or T.sub
+		eyeRimStroke.Color = iconColor
+		eyePupil.BackgroundColor3 = iconColor
+		eyeSlash.BackgroundColor3 = iconColor
+	end)
+	eyeButton.MouseButton1Click:Connect(function()
+		if box:IsFocused() then
+			keyValue = box.Text
+		end
+		showKey = not showKey
+		if not showKey and box:IsFocused() then
+			box:ReleaseFocus()
+		end
+		renderKeyBox(showKey)
+	end)
+	renderKeyBox(false)
 
 	local status = new("TextLabel", {
 		Size = UDim2.new(1, -PAD * 2, 0, 38),
 		Position = UDim2.fromOffset(PAD, 74),
 		BackgroundTransparency = 1,
-		Text = if box.Text ~= "" then "Saved key loaded. Press AUTHENTICATE." else "Enter a key to continue.",
+		Text = if keyValue ~= "" then "Saved key loaded. Press AUTHENTICATE." else "Enter a key to continue.",
 		TextColor3 = T.sub,
 		Font = FONT,
 		TextSize = 12,
@@ -1121,11 +1234,14 @@ local function makeWindow()
 		loadProductImages()
 	end
 
+	local autoAuthSerial = 0
 	local function attempt()
 		if busy or closed then
 			return
 		end
-		local key = box.Text:gsub("^%s+", ""):gsub("%s+$", "")
+		autoAuthSerial += 1
+		local rawKey = if showKey or box:IsFocused() then box.Text else keyValue
+		local key = rawKey:gsub("^%s+", ""):gsub("%s+$", "")
 		if key == "" then
 			setStatus("Enter a key first.", T.bad)
 			return
@@ -1147,6 +1263,30 @@ local function makeWindow()
 			saveKey(key)
 			showInfo(key, auth)
 		end)
+	end
+
+	local function scheduleAutoAuth(delay)
+		autoAuthSerial += 1
+		local serial = autoAuthSerial
+		local trimmed = keyValue:gsub("^%s+", ""):gsub("%s+$", "")
+		if trimmed == "" then
+			return
+		end
+		task.delay(delay or 0.6, function()
+			if closed or serial ~= autoAuthSerial or busy or not entryView.Visible then
+				return
+			end
+			local rawKey = if showKey or box:IsFocused() then box.Text else keyValue
+			local key = rawKey:gsub("^%s+", ""):gsub("%s+$", "")
+			if key == "" then
+				return
+			end
+			attempt()
+		end)
+	end
+
+	if keyValue:match("%S") then
+		scheduleAutoAuth(0.25)
 	end
 
 	launch = function(gameKey)
