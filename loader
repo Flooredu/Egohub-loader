@@ -326,7 +326,7 @@ local function makeWindow()
 	local WINDOW_W = 384
 	local WINDOW_H = 222
 	local PRODUCTS_W = 660
-	local PRODUCTS_H = 492
+	local PRODUCTS_H = 564
 	local TOPBAR_H = 44
 	local PAD = 16
 
@@ -994,6 +994,7 @@ local function makeWindow()
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
 		{ name = "Rob Rush", tag = "RR", key = "robrush" },
+		{ name = "Steal and Run", tag = "SR", key = "stealrun" },
 	}
 
 	local listTop = 86
@@ -1094,6 +1095,7 @@ local function makeWindow()
 			or product.key == "operationone"
 			or product.key == "phantomforces"
 			or product.key == "robrush"
+			or product.key == "stealrun"
 		launchButton.Active = launchable
 		if launchable then
 			launchButtons[#launchButtons + 1] = { button = launchButton, label = launchLabel, key = product.key }
