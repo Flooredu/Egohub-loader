@@ -6,6 +6,8 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
 
 local env = _G
 if typeof(getgenv) == "function" then
@@ -253,22 +255,32 @@ local function downloadScript(token, gameKey)
 	return body
 end
 
+-- EgoHub palette (matches EgoHub.lua THEME).
 local T = {
-	accent = Color3.fromRGB(64, 184, 255),
-	accent2 = Color3.fromRGB(107, 122, 255),
-	base = Color3.fromRGB(5, 7, 14),
-	panel = Color3.fromRGB(14, 19, 32),
-	panelHi = Color3.fromRGB(22, 28, 45),
-	field = Color3.fromRGB(27, 34, 51),
-	line = Color3.fromRGB(51, 74, 107),
-	text = Color3.fromRGB(222, 237, 255),
-	sub = Color3.fromRGB(122, 153, 189),
-	faint = Color3.fromRGB(77, 102, 138),
-	bad = Color3.fromRGB(230, 89, 128),
-	good = Color3.fromRGB(64, 191, 217),
+	bg = Color3.fromRGB(4, 6, 12),
+	base = Color3.fromRGB(4, 6, 12),
+	panel = Color3.fromRGB(9, 13, 23),
+	panelHi = Color3.fromRGB(14, 20, 34),
+	card = Color3.fromRGB(10, 15, 26),
+	cardHi = Color3.fromRGB(17, 25, 43),
+	field = Color3.fromRGB(17, 25, 43),
+	fieldHi = Color3.fromRGB(24, 34, 56),
+	line = Color3.fromRGB(40, 57, 92),
+	stroke = Color3.fromRGB(40, 57, 92),
+	text = Color3.fromRGB(236, 244, 255),
+	sub = Color3.fromRGB(150, 168, 198),
+	faint = Color3.fromRGB(86, 104, 136),
+	bad = Color3.fromRGB(248, 113, 113),
+	good = Color3.fromRGB(74, 222, 128),
+	warn = Color3.fromRGB(251, 191, 36),
+	accent = Color3.fromRGB(94, 168, 255),
+	accent2 = Color3.fromRGB(113, 130, 255),
+	white = Color3.fromRGB(255, 255, 255),
+	black = Color3.fromRGB(0, 0, 0),
 }
 
 local FONT = Enum.Font.Gotham
+local FONT_MED = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
 
 local function new(class, props, parent)
@@ -295,8 +307,19 @@ local function stroke(object, color, thickness, transparency)
 	objectStroke.Thickness = thickness or 1
 	objectStroke.Transparency = transparency or 0
 	objectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	pcall(function()
+		objectStroke.LineJoinMode = Enum.LineJoinMode.Round
+	end)
 	objectStroke.Parent = object
 	return objectStroke
+end
+
+local function gradient(colorA, colorB, rotation, parent)
+	local result = Instance.new("UIGradient")
+	result.Color = ColorSequence.new(colorA, colorB)
+	result.Rotation = rotation or 0
+	result.Parent = parent
+	return result
 end
 
 local function mix(a, b, amount)
@@ -305,6 +328,64 @@ local function mix(a, b, amount)
 		a.G + (b.G - a.G) * amount,
 		a.B + (b.B - a.B) * amount
 	)
+end
+
+local function animate(object, duration, props)
+	local info = TweenInfo.new(duration or 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	local tween = TweenService:Create(object, info, props)
+	tween:Play()
+	return tween
+end
+
+local function makeLogo(parent, size, zIndex)
+	local container = new("Frame", {
+		Name = "Logo",
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = zIndex or 5,
+	}, parent)
+	local function diamond(fraction, props)
+		local side = size * fraction
+		local frame = new("Frame", {
+			Size = UDim2.fromOffset(side, side),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Rotation = 45,
+			BorderSizePixel = 0,
+			BackgroundTransparency = 0,
+			BackgroundColor3 = T.white,
+			ZIndex = zIndex or 5,
+		}, container)
+		for key, value in pairs(props or {}) do
+			frame[key] = value
+		end
+		corner(frame, math.max(side * 0.24, 2))
+		return frame
+	end
+	diamond(0.78, {
+		BackgroundColor3 = T.accent,
+		BackgroundTransparency = 0.8,
+		ZIndex = (zIndex or 5) - 1,
+	})
+	diamond(0.68, {
+		BackgroundColor3 = T.accent,
+		BackgroundTransparency = 0.7,
+		ZIndex = zIndex or 5,
+	})
+	local outer = diamond(0.62, {
+		BackgroundColor3 = T.white,
+		BackgroundTransparency = 1,
+		ZIndex = (zIndex or 5) + 1,
+	})
+	stroke(outer, T.accent, 1, 0.45)
+	local inner = diamond(0.4, {
+		BackgroundColor3 = T.white,
+		BackgroundTransparency = 0,
+		ZIndex = (zIndex or 5) + 2,
+	})
+	gradient(T.accent, T.accent2, 315, inner)
+	return container
 end
 
 local function makeWindow()
@@ -323,6 +404,27 @@ local function makeWindow()
 	end)
 	gui.Parent = PlayerGui
 
+	local oldBlur = Lighting:FindFirstChild("EgoLoaderBlur")
+	if oldBlur then
+		oldBlur:Destroy()
+	end
+	local blurEffect = Instance.new("BlurEffect")
+	blurEffect.Name = "EgoLoaderBlur"
+	blurEffect.Size = 10
+	blurEffect.Parent = Lighting
+
+	local backdrop = new("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = T.bg,
+		BackgroundTransparency = 0.22,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Active = true,
+		ZIndex = 0,
+	}, gui)
+
 	local WINDOW_W = 384
 	local WINDOW_H = 222
 	local PRODUCTS_W = 660
@@ -337,59 +439,55 @@ local function makeWindow()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
+		ZIndex = 1,
 	}, gui)
 
 	local windowScale = Instance.new("UIScale")
 	windowScale.Parent = window
 
-	for index = 4, 1, -1 do
+	for index = 1, 3 do
+		local spread = 4 + index * 3
 		local shadow = new("Frame", {
-			Size = UDim2.new(1, index * 5, 1, index * 3),
-			Position = UDim2.fromOffset(-index * 2.5, -index * 1.5),
-			BackgroundColor3 = Color3.new(0, 0, 0),
-			BackgroundTransparency = 0.91,
+			Name = "Shadow" .. tostring(index),
+			Size = UDim2.new(1, spread * 2, 1, spread * 2),
+			Position = UDim2.fromOffset(-spread, -spread + index * 2),
+			BackgroundColor3 = T.black,
+			BackgroundTransparency = 0.82 + index * 0.04,
 			BorderSizePixel = 0,
-			ZIndex = 0,
+			ZIndex = 1,
 		}, window)
-		corner(shadow, 4 + index * 2)
+		corner(shadow, 16 + math.floor(spread * 0.5))
 	end
+
+	local accentRim = new("Frame", {
+		Name = "AccentRim",
+		Size = UDim2.new(1, 4, 1, 4),
+		Position = UDim2.fromOffset(-2, -2),
+		BackgroundColor3 = T.white,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, window)
+	corner(accentRim, 18)
+	gradient(T.accent, T.accent2, 45, accentRim)
 
 	local main = new("Frame", {
 		Name = "Main",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = T.base,
-		BackgroundTransparency = 0.06,
+		BackgroundColor3 = T.bg,
+		BackgroundTransparency = 0.02,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Active = true,
-		ZIndex = 1,
-	}, window)
-	corner(main, 4)
-	stroke(main, T.line, 1, 0.05)
-
-	local inner = new("Frame", {
-		Size = UDim2.new(1, -6, 1, -6),
-		Position = UDim2.fromOffset(3, 3),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
 		ZIndex = 2,
-	}, main)
-	corner(inner, 4)
-	stroke(inner, T.line, 1, 0.78)
-
-	new("Frame", {
-		Size = UDim2.new(1, -8, 0, 2),
-		Position = UDim2.fromOffset(4, 0),
-		BackgroundColor3 = mix(T.accent, T.accent2, 0.5),
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-		ZIndex = 6,
-	}, main)
+	}, window)
+	corner(main, 16)
+	stroke(main, T.stroke, 1, 0.25)
 
 	local topbar = new("Frame", {
-		Name = "Topbar",
+		Name = "Header",
 		Size = UDim2.new(1, 0, 0, TOPBAR_H),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = T.panel,
+		BackgroundTransparency = 0.35,
 		BorderSizePixel = 0,
 		Active = true,
 		ZIndex = 3,
@@ -397,63 +495,86 @@ local function makeWindow()
 	local topbarGradient = Instance.new("UIGradient")
 	topbarGradient.Color = ColorSequence.new(T.panelHi, T.panel)
 	topbarGradient.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.66),
-		NumberSequenceKeypoint.new(1, 0.88),
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(1, 0.85),
 	})
 	topbarGradient.Rotation = 90
 	topbarGradient.Parent = topbar
 
 	new("Frame", {
+		Name = "HeaderLine",
 		Size = UDim2.new(1, 0, 0, 1),
 		Position = UDim2.new(0, 0, 0, TOPBAR_H - 1),
-		BackgroundColor3 = T.line,
-		BackgroundTransparency = 0.4,
+		BackgroundColor3 = T.stroke,
+		BackgroundTransparency = 0.45,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, main)
 
-	new("TextLabel", {
-		Size = UDim2.fromOffset(38, TOPBAR_H),
-		Position = UDim2.fromOffset(PAD, 0),
+	local logo = makeLogo(topbar, 26, 5)
+	logo.Position = UDim2.fromOffset(PAD, (TOPBAR_H - 26) / 2)
+
+	local egoLabel = new("TextLabel", {
+		Name = "BrandEgo",
+		Size = UDim2.fromOffset(40, TOPBAR_H),
+		Position = UDim2.fromOffset(PAD + 34, 0),
 		BackgroundTransparency = 1,
-		Text = "Ego",
+		Text = "EGO",
 		TextColor3 = T.text,
-		Font = FONT,
-		TextSize = 17,
+		Font = FONT_BOLD,
+		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 4,
+		ZIndex = 5,
 	}, topbar)
+	gradient(T.text, Color3.fromRGB(186, 214, 255), 90, egoLabel)
 
-	local diamond = new("Frame", {
-		Size = UDim2.fromOffset(8, 8),
-		Position = UDim2.fromOffset(PAD + 40, TOPBAR_H / 2 - 4),
-		BackgroundColor3 = T.accent,
-		BorderSizePixel = 0,
-		Rotation = 45,
-		ZIndex = 4,
-	}, topbar)
-	corner(diamond, 1)
-
-	new("TextLabel", {
-		Size = UDim2.fromOffset(120, TOPBAR_H),
-		Position = UDim2.fromOffset(PAD + 53, 0),
+	local hubLabel = new("TextLabel", {
+		Name = "BrandHub",
+		Size = UDim2.fromOffset(44, TOPBAR_H),
+		Position = UDim2.fromOffset(PAD + 72, 0),
 		BackgroundTransparency = 1,
-		Text = "Hub",
-		TextColor3 = T.sub,
-		Font = FONT,
-		TextSize = 13,
+		Text = "HUB",
+		TextColor3 = T.white,
+		Font = FONT_BOLD,
+		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 4,
+		ZIndex = 5,
+	}, topbar)
+	gradient(T.accent, T.accent2, 90, hubLabel)
+
+	new("Frame", {
+		Name = "BrandDivider",
+		Position = UDim2.fromOffset(PAD + 116, (TOPBAR_H - 18) / 2),
+		Size = UDim2.fromOffset(1, 18),
+		BackgroundColor3 = T.sub,
+		BackgroundTransparency = 0.4,
+		BorderSizePixel = 0,
+		ZIndex = 5,
 	}, topbar)
 
 	new("TextLabel", {
-		Size = UDim2.fromOffset(150, TOPBAR_H),
-		Position = UDim2.new(1, -PAD - 26 - 8 - 150, 0, 0),
+		Name = "Product",
+		Position = UDim2.fromOffset(PAD + 126, 0),
+		Size = UDim2.fromOffset(70, TOPBAR_H),
+		BackgroundTransparency = 1,
+		Text = "Loader",
+		TextColor3 = T.sub,
+		Font = FONT_MED,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 5,
+	}, topbar)
+
+	new("TextLabel", {
+		Name = "User",
+		Size = UDim2.fromOffset(110, TOPBAR_H),
+		Position = UDim2.new(1, -PAD - 26 - 8 - 110, 0, 0),
 		BackgroundTransparency = 1,
 		Text = LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName or LocalPlayer.Name,
 		TextColor3 = T.sub,
-		Font = FONT,
-		TextSize = 12,
+		Font = FONT_MED,
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
@@ -531,8 +652,106 @@ local function makeWindow()
 
 	local savedMouseBehavior = UserInputService.MouseBehavior
 	local savedMouseIcon = UserInputService.MouseIconEnabled
+	local savedCameraMode = LocalPlayer.CameraMode
+	local savedCamera = nil
+	local savedCameraType = nil
+	local lockedCameraCFrame = nil
+	local playerControls = nil
+	local controlsLoading = false
+	local controlsDisabled = false
+	local lastControlLockAt = 0
+	local characterLock = nil
 
 	local INPUT_LOCK_BIND = "EgoLoaderInputLock"
+
+	local function restoreCharacterLock()
+		local lock = characterLock
+		if not lock then
+			return
+		end
+		characterLock = nil
+		if lock.humanoid then
+			pcall(function()
+				lock.humanoid.WalkSpeed = lock.walkSpeed
+				lock.humanoid.JumpPower = lock.jumpPower
+				lock.humanoid.JumpHeight = lock.jumpHeight
+				lock.humanoid.AutoRotate = lock.autoRotate
+			end)
+		end
+		if lock.root then
+			pcall(function()
+				lock.root.Anchored = lock.rootAnchored
+			end)
+		end
+	end
+
+	local function lockCharacter()
+		local character = LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not humanoid or not root then
+			return
+		end
+		if not characterLock or characterLock.humanoid ~= humanoid or characterLock.root ~= root then
+			restoreCharacterLock()
+			characterLock = {
+				humanoid = humanoid,
+				root = root,
+				walkSpeed = humanoid.WalkSpeed,
+				jumpPower = humanoid.JumpPower,
+				jumpHeight = humanoid.JumpHeight,
+				autoRotate = humanoid.AutoRotate,
+				rootAnchored = root.Anchored,
+			}
+		end
+		pcall(function()
+			humanoid.WalkSpeed = 0
+			humanoid.JumpPower = 0
+			humanoid.JumpHeight = 0
+			humanoid.AutoRotate = false
+			humanoid:Move(Vector3.zero, false)
+		end)
+		pcall(function()
+			if not root.Anchored then
+				root.Anchored = true
+			end
+		end)
+	end
+
+	local function requestPlayerControls()
+		if playerControls or controlsLoading then
+			return
+		end
+		controlsLoading = true
+		task.spawn(function()
+			local ok, controls = pcall(function()
+				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+					or LocalPlayer:WaitForChild("PlayerScripts", 5)
+				local playerModule = playerScripts
+					and (playerScripts:FindFirstChild("PlayerModule") or playerScripts:WaitForChild("PlayerModule", 5))
+				if not playerModule then
+					return nil
+				end
+				local module = require(playerModule)
+				if type(module) == "table" and type(module.GetControls) == "function" then
+					return module:GetControls()
+				end
+				return nil
+			end)
+			controlsLoading = false
+			if closed or not ok or not controls or type(controls) ~= "table" then
+				return
+			end
+			playerControls = controls
+			if type(controls.Disable) == "function" then
+				pcall(function()
+					controls:Disable()
+				end)
+				controlsDisabled = true
+			end
+		end)
+	end
+	requestPlayerControls()
 
 	local function restoreInput()
 		pcall(function()
@@ -542,6 +761,30 @@ local function makeWindow()
 			UserInputService.MouseBehavior = savedMouseBehavior
 			UserInputService.MouseIconEnabled = savedMouseIcon
 		end)
+		if savedCamera then
+			pcall(function()
+				if savedCameraType ~= nil then
+					savedCamera.CameraType = savedCameraType
+				end
+			end)
+		end
+		pcall(function()
+			LocalPlayer.CameraMode = savedCameraMode
+		end)
+		restoreCharacterLock()
+		if controlsDisabled and playerControls then
+			pcall(function()
+				playerControls:Enable()
+			end)
+		end
+		controlsDisabled = false
+		playerControls = nil
+		if blurEffect then
+			pcall(function()
+				blurEffect:Destroy()
+			end)
+			blurEffect = nil
+		end
 	end
 
 	local function lockStep()
@@ -561,12 +804,49 @@ local function makeWindow()
 				UserInputService.MouseIconEnabled = true
 			end)
 		end
+		if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
+			pcall(function()
+				LocalPlayer.CameraMode = Enum.CameraMode.Classic
+			end)
+		end
+		local camera = workspace.CurrentCamera
+		if camera then
+			if savedCamera ~= camera then
+				savedCamera = camera
+				savedCameraType = camera.CameraType
+				lockedCameraCFrame = camera.CFrame
+			end
+			if camera.CameraType ~= Enum.CameraType.Scriptable then
+				pcall(function()
+					camera.CameraType = Enum.CameraType.Scriptable
+				end)
+			end
+			if lockedCameraCFrame then
+				pcall(function()
+					camera.CFrame = lockedCameraCFrame
+				end)
+			end
+		end
+		local now = os.clock()
+		if now - lastControlLockAt >= 0.1 then
+			lastControlLockAt = now
+			lockCharacter()
+			if not playerControls then
+				requestPlayerControls()
+			elseif type(playerControls.Disable) == "function" then
+				pcall(function()
+					playerControls:Disable()
+				end)
+				controlsDisabled = true
+			end
+		end
 	end
 
 	pcall(function()
 		RunService:UnbindFromRenderStep(INPUT_LOCK_BIND)
 	end)
-	RunService:BindToRenderStep(INPUT_LOCK_BIND, Enum.RenderPriority.Camera.Value + 10, lockStep)
+	RunService:BindToRenderStep(INPUT_LOCK_BIND, Enum.RenderPriority.Last.Value + 1, lockStep)
+	lockStep()
 
 	pcall(function()
 		gui.Destroying:Connect(function()
@@ -576,21 +856,52 @@ local function makeWindow()
 	end)
 
 	local close = new("TextButton", {
+		Name = "Close",
 		Size = UDim2.fromOffset(26, 26),
 		Position = UDim2.new(1, -PAD - 26, 0, (TOPBAR_H - 26) / 2),
-		BackgroundTransparency = 1,
-		Text = "X",
-		TextColor3 = T.sub,
-		Font = FONT_BOLD,
-		TextSize = 14,
+		BackgroundColor3 = T.panelHi,
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		Text = "",
 		AutoButtonColor = false,
 		ZIndex = 5,
 	}, topbar)
+	corner(close, 8)
+	local closeStroke = stroke(close, T.stroke, 1, 0.35)
+	local closeX1 = new("Frame", {
+		Size = UDim2.fromOffset(10, 2),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = T.sub,
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ZIndex = 6,
+	}, close)
+	corner(closeX1, 1)
+	local closeX2 = new("Frame", {
+		Size = UDim2.fromOffset(10, 2),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = T.sub,
+		BorderSizePixel = 0,
+		Rotation = -45,
+		ZIndex = 6,
+	}, close)
+	corner(closeX2, 1)
+	local function renderClose(hover)
+		close.BackgroundColor3 = hover and mix(T.panelHi, T.bad, 0.25) or T.panelHi
+		close.BackgroundTransparency = hover and 0.05 or 0.15
+		closeStroke.Color = hover and T.bad or T.stroke
+		closeStroke.Transparency = hover and 0.1 or 0.35
+		local iconColor = hover and T.white or T.sub
+		closeX1.BackgroundColor3 = iconColor
+		closeX2.BackgroundColor3 = iconColor
+	end
 	close.MouseEnter:Connect(function()
-		close.TextColor3 = T.bad
+		renderClose(true)
 	end)
 	close.MouseLeave:Connect(function()
-		close.TextColor3 = T.sub
+		renderClose(false)
 	end)
 	close.MouseButton1Click:Connect(function()
 		closed = true
@@ -602,14 +913,14 @@ local function makeWindow()
 		Size = UDim2.fromOffset(176, 24),
 		Position = UDim2.new(0.5, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = T.field,
+		BackgroundColor3 = T.cardHi,
 		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 4,
 	}, topbar)
-	corner(timerPill, 4)
-	stroke(timerPill, T.line, 1, 0.45)
+	corner(timerPill, 8)
+	stroke(timerPill, T.stroke, 1, 0.4)
 
 	local timerRing = new("Frame", {
 		Size = UDim2.fromOffset(10, 10),
@@ -737,29 +1048,65 @@ local function makeWindow()
 		ZIndex = 4,
 	}, main)
 
+	local entryBadge = new("Frame", {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.fromOffset(PAD, 4),
+		BackgroundColor3 = T.accent,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+	}, entryView)
+	corner(entryBadge, 7)
+	stroke(entryBadge, T.accent, 1, 0.55)
+	local entryDiamond = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(6, 6),
+		Rotation = 45,
+		BackgroundColor3 = T.accent,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, entryBadge)
+	corner(entryDiamond, 2)
 	new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 14),
-		Position = UDim2.fromOffset(PAD, 12),
+		Size = UDim2.new(1, -PAD * 2 - 28, 0, 22),
+		Position = UDim2.fromOffset(PAD + 28, 3),
 		BackgroundTransparency = 1,
 		Text = "LICENSE KEY",
-		TextColor3 = T.sub,
+		TextColor3 = T.text,
 		Font = FONT_BOLD,
 		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 5,
+	}, entryView)
+	local entryFade = new("Frame", {
+		Position = UDim2.fromOffset(PAD + 112, 14),
+		Size = UDim2.new(1, -(PAD + 112) - PAD - 4, 0, 1),
+		BackgroundColor3 = T.white,
+		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, entryView)
+	local entryFadeGradient = Instance.new("UIGradient")
+	entryFadeGradient.Color = ColorSequence.new(T.stroke, T.stroke)
+	entryFadeGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(0.65, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	entryFadeGradient.Parent = entryFade
 
 	local keyValue = loadKey() or ""
 	local showKey = false
 
 	local box = new("TextBox", {
 		Size = UDim2.new(1, -PAD * 2, 0, 36),
-		Position = UDim2.fromOffset(PAD, 32),
-		BackgroundColor3 = T.field,
+		Position = UDim2.fromOffset(PAD, 34),
+		BackgroundColor3 = T.cardHi,
+		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		Text = "",
 		PlaceholderText = "Enter your license key",
-		PlaceholderColor3 = T.sub,
+		PlaceholderColor3 = T.faint,
 		TextColor3 = T.text,
 		Font = FONT,
 		TextSize = 13,
@@ -767,26 +1114,27 @@ local function makeWindow()
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 4,
 	}, entryView)
-	corner(box, 3)
+	corner(box, 9)
 	new("UIPadding", {
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 42),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 44),
 	}, box)
-	local boxStroke = stroke(box, T.line, 1, 0.45)
+	local boxStroke = stroke(box, T.stroke, 1, 0.35)
 
 	local eyeButton = new("TextButton", {
 		Name = "ToggleKeyVisibility",
-		Size = UDim2.fromOffset(32, 32),
-		Position = UDim2.new(1, -PAD - 34, 0, 34),
-		BackgroundColor3 = T.fieldHi,
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(1, -PAD - 32, 0, 38),
+		BackgroundColor3 = T.panelHi,
+		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
 		Active = true,
 		ZIndex = 6,
 	}, entryView)
-	corner(eyeButton, 4)
+	corner(eyeButton, 8)
+	local eyeStroke = stroke(eyeButton, T.stroke, 1, 0.35)
 	local eyeIcon = new("Frame", {
 		Size = UDim2.fromOffset(22, 20),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -852,25 +1200,33 @@ local function makeWindow()
 
 	box.Focused:Connect(function()
 		renderKeyBox(true)
+		box.BackgroundColor3 = T.cardHi
+		box.BackgroundTransparency = 0
 		boxStroke.Color = T.accent
-		boxStroke.Transparency = 0.15
+		boxStroke.Transparency = 0.1
 	end)
 	box.FocusLost:Connect(function()
 		keyValue = box.Text
-		boxStroke.Color = T.line
-		boxStroke.Transparency = 0.45
+		box.BackgroundColor3 = T.cardHi
+		box.BackgroundTransparency = 0.08
+		boxStroke.Color = T.stroke
+		boxStroke.Transparency = 0.35
 		if not showKey then
 			renderKeyBox(false)
 		end
 	end)
 	eyeButton.MouseEnter:Connect(function()
-		eyeButton.BackgroundTransparency = 0.35
+		eyeButton.BackgroundTransparency = 0
+		eyeStroke.Color = T.accent
+		eyeStroke.Transparency = 0.1
 		eyeRimStroke.Color = T.accent
 		eyePupil.BackgroundColor3 = T.accent
 		eyeSlash.BackgroundColor3 = T.accent
 	end)
 	eyeButton.MouseLeave:Connect(function()
-		eyeButton.BackgroundTransparency = 1
+		eyeButton.BackgroundTransparency = 0.2
+		eyeStroke.Color = T.stroke
+		eyeStroke.Transparency = 0.35
 		local iconColor = showKey and T.accent or T.sub
 		eyeRimStroke.Color = iconColor
 		eyePupil.BackgroundColor3 = iconColor
@@ -889,8 +1245,8 @@ local function makeWindow()
 	renderKeyBox(false)
 
 	local status = new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 38),
-		Position = UDim2.fromOffset(PAD, 74),
+		Size = UDim2.new(1, -PAD * 2, 0, 36),
+		Position = UDim2.fromOffset(PAD, 77),
 		BackgroundTransparency = 1,
 		Text = if keyValue ~= "" then "Saved key loaded. Press AUTHENTICATE." else "Enter a key to continue.",
 		TextColor3 = T.sub,
@@ -904,22 +1260,40 @@ local function makeWindow()
 
 	local button = new("TextButton", {
 		Size = UDim2.new(1, -PAD * 2, 0, 38),
-		Position = UDim2.fromOffset(PAD, 120),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		Position = UDim2.fromOffset(PAD, 122),
+		BackgroundColor3 = T.accent,
 		BorderSizePixel = 0,
-		Text = "AUTHENTICATE",
-		TextColor3 = T.base,
-		Font = FONT_BOLD,
-		TextSize = 13,
+		Text = "",
 		AutoButtonColor = false,
 		ZIndex = 4,
 	}, entryView)
-	corner(button, 3)
+	corner(button, 9)
+	local buttonBg = new("Frame", {
+		Name = "Background",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = T.white,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, button)
+	corner(buttonBg, 9)
 	local buttonGradient = Instance.new("UIGradient")
 	buttonGradient.Color = ColorSequence.new(T.accent, T.accent2)
 	buttonGradient.Rotation = 90
-	buttonGradient.Parent = button
-	local buttonStroke = stroke(button, mix(T.accent, T.accent2, 0.5), 1, 0.35)
+	buttonGradient.Parent = buttonBg
+	local buttonStroke = stroke(buttonBg, mix(T.accent, T.accent2, 0.5), 1, 0.2)
+	local buttonLabel = new("TextLabel", {
+		Name = "Label",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "AUTHENTICATE",
+		TextColor3 = T.white,
+		Font = FONT_BOLD,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 5,
+	}, button)
 
 	local infoView = new("Frame", {
 		Name = "InfoView",
@@ -931,33 +1305,35 @@ local function makeWindow()
 		ZIndex = 4,
 	}, main)
 
+	local infoViewH = PRODUCTS_H - TOPBAR_H
+
 	new("TextLabel", {
-		Size = UDim2.new(1, -PAD * 2, 0, 30),
-		Position = UDim2.fromOffset(PAD, 18),
+		Size = UDim2.new(1, -PAD * 2, 0, 28),
+		Position = UDim2.fromOffset(PAD, 14),
 		BackgroundTransparency = 1,
-		Text = "Your Games",
+		Text = "YOUR GAMES",
 		TextColor3 = T.text,
 		Font = FONT_BOLD,
-		TextSize = 24,
+		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 5,
 	}, infoView)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -PAD * 2, 0, 16),
-		Position = UDim2.fromOffset(PAD, 50),
+		Position = UDim2.fromOffset(PAD, 44),
 		BackgroundTransparency = 1,
 		Text = "Choose a game to launch.",
 		TextColor3 = T.sub,
 		Font = FONT,
-		TextSize = 13,
+		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 5,
 	}, infoView)
 
 	local infoStatus = new("TextLabel", {
 		Size = UDim2.new(1, -PAD * 2, 0, 14),
-		Position = UDim2.fromOffset(PAD, PRODUCTS_H - 78),
+		Position = UDim2.fromOffset(PAD, infoViewH - 62),
 		BackgroundTransparency = 1,
 		Text = "",
 		TextColor3 = T.bad,
@@ -969,12 +1345,12 @@ local function makeWindow()
 	}, infoView)
 
 	local backButton = new("TextButton", {
-		Size = UDim2.new(1, -PAD * 2, 0, 18),
-		Position = UDim2.fromOffset(PAD, PRODUCTS_H - 36),
+		Size = UDim2.new(1, -PAD * 2, 0, 20),
+		Position = UDim2.fromOffset(PAD, infoViewH - 30),
 		BackgroundTransparency = 1,
 		Text = "Use a different key",
 		TextColor3 = T.sub,
-		Font = FONT,
+		Font = FONT_MED,
 		TextSize = 11,
 		AutoButtonColor = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1005,13 +1381,14 @@ local function makeWindow()
 		local card = new("Frame", {
 			Size = UDim2.new(1, -PAD * 2, 0, cardHeight),
 			Position = UDim2.fromOffset(PAD, cardY),
-			BackgroundColor3 = T.panel,
+			BackgroundColor3 = T.card,
 			BackgroundTransparency = 0.02,
 			BorderSizePixel = 0,
 			ZIndex = 5,
 		}, infoView)
-		corner(card, 6)
-		stroke(card, T.line, 1, 0.35)
+		corner(card, 12)
+		stroke(card, T.stroke, 1, 0.3)
+		gradient(T.panelHi, T.card, 90, card)
 
 		local thumb = new("Frame", {
 			Size = UDim2.fromOffset(46, 46),
@@ -1020,7 +1397,7 @@ local function makeWindow()
 			BorderSizePixel = 0,
 			ZIndex = 6,
 		}, card)
-		corner(thumb, 4)
+		corner(thumb, 10)
 		local thumbGradient = Instance.new("UIGradient")
 		thumbGradient.Color = ColorSequence.new(T.accent, T.accent2)
 		thumbGradient.Rotation = 45
@@ -1061,22 +1438,34 @@ local function makeWindow()
 		local launchButton = new("TextButton", {
 			Size = UDim2.fromOffset(112, 36),
 			Position = UDim2.new(1, -124, 0, 13),
-			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundColor3 = T.white,
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
 			Active = true,
 			ZIndex = 6,
 		}, card)
-		corner(launchButton, 6)
+		corner(launchButton, 9)
 		local launchGradient = Instance.new("UIGradient")
 		launchGradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, T.field),
+			ColorSequenceKeypoint.new(0, T.cardHi),
 			ColorSequenceKeypoint.new(1, T.panelHi),
 		})
 		launchGradient.Rotation = 90
 		launchGradient.Parent = launchButton
-		local launchStroke = stroke(launchButton, T.accent, 1, 0.35)
+		local launchStroke = stroke(launchButton, T.stroke, 1, 0.35)
+
+		local launchHover = new("Frame", {
+			Name = "HoverGlow",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = T.white,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 6,
+		}, launchButton)
+		corner(launchHover, 9)
+		gradient(T.accent, T.accent2, 90, launchHover)
+		local launchHoverStroke = stroke(launchHover, T.accent, 1, 1)
 
 		local launchLabel = new("TextLabel", {
 			Size = UDim2.fromScale(1, 1),
@@ -1087,8 +1476,22 @@ local function makeWindow()
 			TextSize = 13,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 7,
+			ZIndex = 8,
 		}, launchButton)
+
+		local function setLaunchHover(hover)
+			if hover then
+				animate(launchHover, 0.18, { BackgroundTransparency = 0.8 })
+				animate(launchHoverStroke, 0.18, { Transparency = 0, Thickness = 1.6, Color = T.accent })
+				animate(launchStroke, 0.18, { Transparency = 0.15 })
+				animate(launchLabel, 0.18, { TextColor3 = T.white })
+			else
+				animate(launchHover, 0.22, { BackgroundTransparency = 1 })
+				animate(launchHoverStroke, 0.22, { Transparency = 1, Thickness = 1, Color = T.stroke })
+				animate(launchStroke, 0.22, { Transparency = 0.35 })
+				animate(launchLabel, 0.22, { TextColor3 = T.text })
+			end
+		end
 
 		local launchable = product.key == "dropzone"
 			or product.key == "operationone"
@@ -1096,23 +1499,20 @@ local function makeWindow()
 			or product.key == "stealrun"
 		launchButton.Active = launchable
 		if launchable then
-			launchButtons[#launchButtons + 1] = { button = launchButton, label = launchLabel, key = product.key }
+			launchButtons[#launchButtons + 1] = {
+				button = launchButton,
+				label = launchLabel,
+				key = product.key,
+				setHover = setLaunchHover,
+			}
 			launchButton.MouseEnter:Connect(function()
-				if infoBusy then
+				if infoBusy or not launchButton.Active then
 					return
 				end
-				launchStroke.Transparency = 0.05
-				launchGradient.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, T.line),
-					ColorSequenceKeypoint.new(1, T.field),
-				})
+				setLaunchHover(true)
 			end)
 			launchButton.MouseLeave:Connect(function()
-				launchStroke.Transparency = 0.35
-				launchGradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, T.field),
-			ColorSequenceKeypoint.new(1, T.panelHi),
-		})
+				setLaunchHover(false)
 			end)
 			launchButton.MouseButton1Click:Connect(function()
 				launch(product.key)
@@ -1126,6 +1526,9 @@ local function makeWindow()
 				entry.button.Active = active
 				entry.label.Text = text
 				entry.label.TextColor3 = active and T.text or T.sub
+				if not active and entry.setHover then
+					entry.setHover(false)
+				end
 			end
 		end
 	end
@@ -1247,7 +1650,7 @@ local function makeWindow()
 			return
 		end
 		busy = true
-		button.Text = "CHECKING..."
+		buttonLabel.Text = "CHECKING..."
 		setStatus("Contacting auth server...", T.sub)
 		task.spawn(function()
 			local auth, err = authenticate(key)
@@ -1255,7 +1658,7 @@ local function makeWindow()
 				return
 			end
 			busy = false
-			button.Text = "AUTHENTICATE"
+			buttonLabel.Text = "AUTHENTICATE"
 			if not auth then
 				setStatus(tostring(err), T.bad)
 				return
@@ -1333,7 +1736,7 @@ local function makeWindow()
 		buttonStroke.Transparency = 0.35
 	end)
 	backButton.MouseEnter:Connect(function()
-		backButton.TextColor3 = T.text
+		backButton.TextColor3 = T.accent
 	end)
 	backButton.MouseLeave:Connect(function()
 		backButton.TextColor3 = T.sub
