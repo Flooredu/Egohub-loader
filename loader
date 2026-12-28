@@ -652,106 +652,8 @@ local function makeWindow()
 
 	local savedMouseBehavior = UserInputService.MouseBehavior
 	local savedMouseIcon = UserInputService.MouseIconEnabled
-	local savedCameraMode = LocalPlayer.CameraMode
-	local savedCamera = nil
-	local savedCameraType = nil
-	local lockedCameraCFrame = nil
-	local playerControls = nil
-	local controlsLoading = false
-	local controlsDisabled = false
-	local lastControlLockAt = 0
-	local characterLock = nil
 
 	local INPUT_LOCK_BIND = "EgoLoaderInputLock"
-
-	local function restoreCharacterLock()
-		local lock = characterLock
-		if not lock then
-			return
-		end
-		characterLock = nil
-		if lock.humanoid then
-			pcall(function()
-				lock.humanoid.WalkSpeed = lock.walkSpeed
-				lock.humanoid.JumpPower = lock.jumpPower
-				lock.humanoid.JumpHeight = lock.jumpHeight
-				lock.humanoid.AutoRotate = lock.autoRotate
-			end)
-		end
-		if lock.root then
-			pcall(function()
-				lock.root.Anchored = lock.rootAnchored
-			end)
-		end
-	end
-
-	local function lockCharacter()
-		local character = LocalPlayer.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or not root then
-			return
-		end
-		if not characterLock or characterLock.humanoid ~= humanoid or characterLock.root ~= root then
-			restoreCharacterLock()
-			characterLock = {
-				humanoid = humanoid,
-				root = root,
-				walkSpeed = humanoid.WalkSpeed,
-				jumpPower = humanoid.JumpPower,
-				jumpHeight = humanoid.JumpHeight,
-				autoRotate = humanoid.AutoRotate,
-				rootAnchored = root.Anchored,
-			}
-		end
-		pcall(function()
-			humanoid.WalkSpeed = 0
-			humanoid.JumpPower = 0
-			humanoid.JumpHeight = 0
-			humanoid.AutoRotate = false
-			humanoid:Move(Vector3.zero, false)
-		end)
-		pcall(function()
-			if not root.Anchored then
-				root.Anchored = true
-			end
-		end)
-	end
-
-	local function requestPlayerControls()
-		if playerControls or controlsLoading then
-			return
-		end
-		controlsLoading = true
-		task.spawn(function()
-			local ok, controls = pcall(function()
-				local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-					or LocalPlayer:WaitForChild("PlayerScripts", 5)
-				local playerModule = playerScripts
-					and (playerScripts:FindFirstChild("PlayerModule") or playerScripts:WaitForChild("PlayerModule", 5))
-				if not playerModule then
-					return nil
-				end
-				local module = require(playerModule)
-				if type(module) == "table" and type(module.GetControls) == "function" then
-					return module:GetControls()
-				end
-				return nil
-			end)
-			controlsLoading = false
-			if closed or not ok or not controls or type(controls) ~= "table" then
-				return
-			end
-			playerControls = controls
-			if type(controls.Disable) == "function" then
-				pcall(function()
-					controls:Disable()
-				end)
-				controlsDisabled = true
-			end
-		end)
-	end
-	requestPlayerControls()
 
 	local function restoreInput()
 		pcall(function()
@@ -761,24 +663,6 @@ local function makeWindow()
 			UserInputService.MouseBehavior = savedMouseBehavior
 			UserInputService.MouseIconEnabled = savedMouseIcon
 		end)
-		if savedCamera then
-			pcall(function()
-				if savedCameraType ~= nil then
-					savedCamera.CameraType = savedCameraType
-				end
-			end)
-		end
-		pcall(function()
-			LocalPlayer.CameraMode = savedCameraMode
-		end)
-		restoreCharacterLock()
-		if controlsDisabled and playerControls then
-			pcall(function()
-				playerControls:Enable()
-			end)
-		end
-		controlsDisabled = false
-		playerControls = nil
 		if blurEffect then
 			pcall(function()
 				blurEffect:Destroy()
@@ -803,42 +687,6 @@ local function makeWindow()
 			pcall(function()
 				UserInputService.MouseIconEnabled = true
 			end)
-		end
-		if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
-			pcall(function()
-				LocalPlayer.CameraMode = Enum.CameraMode.Classic
-			end)
-		end
-		local camera = workspace.CurrentCamera
-		if camera then
-			if savedCamera ~= camera then
-				savedCamera = camera
-				savedCameraType = camera.CameraType
-				lockedCameraCFrame = camera.CFrame
-			end
-			if camera.CameraType ~= Enum.CameraType.Scriptable then
-				pcall(function()
-					camera.CameraType = Enum.CameraType.Scriptable
-				end)
-			end
-			if lockedCameraCFrame then
-				pcall(function()
-					camera.CFrame = lockedCameraCFrame
-				end)
-			end
-		end
-		local now = os.clock()
-		if now - lastControlLockAt >= 0.1 then
-			lastControlLockAt = now
-			lockCharacter()
-			if not playerControls then
-				requestPlayerControls()
-			elseif type(playerControls.Disable) == "function" then
-				pcall(function()
-					playerControls:Disable()
-				end)
-				controlsDisabled = true
-			end
 		end
 	end
 
