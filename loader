@@ -1,4 +1,4 @@
-print("[EGO] Ego Hub loader executed successfully.")
+print("[RobRun] Loader OK")
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
