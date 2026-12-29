@@ -29,6 +29,7 @@ local AUTH_ERRORS = {
 	disabled = "This key is disabled.",
 	revoked = "This key was revoked.",
 	unauthorized = "Session expired. Try again.",
+	locked = "This product is currently locked.",
 	script_not_uploaded = "Main script is not uploaded to KV.",
 	server_not_configured = "Worker is missing AUTH_SECRET.",
 	bad_json = "Bad request.",
@@ -1220,7 +1221,7 @@ local function makeWindow()
 		{ name = "Dropzone", tag = "DZ", key = "dropzone" },
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
-		{ name = "Steal and Run", tag = "SR", key = "stealrun" },
+		{ name = "Steal and Run", tag = "SR", key = "stealrun", locked = true },
 	}
 
 	local listTop = 86
@@ -1229,6 +1230,7 @@ local function makeWindow()
 
 	for index, product in ipairs(PRODUCTS) do
 		local cardY = listTop + (index - 1) * (cardHeight + cardGap)
+		local locked = product.locked == true
 		local card = new("Frame", {
 			Size = UDim2.new(1, -PAD * 2, 0, cardHeight),
 			Position = UDim2.fromOffset(PAD, cardY),
@@ -1238,8 +1240,12 @@ local function makeWindow()
 			ZIndex = 5,
 		}, infoView)
 		corner(card, 12)
-		stroke(card, T.stroke, 1, 0.3)
-		gradient(T.panelHi, T.card, 90, card)
+		stroke(card, T.stroke, 1, locked and 0.5 or 0.3)
+		if locked then
+			gradient(T.card, T.bg, 90, card)
+		else
+			gradient(T.panelHi, T.card, 90, card)
+		end
 
 		local thumb = new("Frame", {
 			Size = UDim2.fromOffset(46, 46),
@@ -1330,6 +1336,32 @@ local function makeWindow()
 			ZIndex = 8,
 		}, launchButton)
 
+		if locked then
+			launchLabel.Text = "Locked"
+			launchLabel.TextColor3 = T.sub
+			launchLabel.Position = UDim2.fromOffset(20, 0)
+			launchLabel.Size = UDim2.new(1, -20, 1, 0)
+			local lockShackle = new("Frame", {
+				Name = "LockShackle",
+				Position = UDim2.fromOffset(28, 8),
+				Size = UDim2.fromOffset(7, 7),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				ZIndex = 8,
+			}, launchButton)
+			corner(lockShackle, 3)
+			stroke(lockShackle, T.sub, 1.4, 0.15)
+			local lockBody = new("Frame", {
+				Name = "LockBody",
+				Position = UDim2.fromOffset(26, 13),
+				Size = UDim2.fromOffset(11, 8),
+				BackgroundColor3 = T.sub,
+				BorderSizePixel = 0,
+				ZIndex = 9,
+			}, launchButton)
+			corner(lockBody, 2)
+		end
+
 		local function setLaunchHover(hover)
 			if hover then
 				animate(launchHover, 0.18, { BackgroundTransparency = 0.8 })
@@ -1344,10 +1376,12 @@ local function makeWindow()
 			end
 		end
 
-		local launchable = product.key == "dropzone"
+		local launchable = not locked and (
+			product.key == "dropzone"
 			or product.key == "operationone"
 			or product.key == "phantomforces"
 			or product.key == "stealrun"
+		)
 		launchButton.Active = launchable
 		if launchable then
 			launchButtons[#launchButtons + 1] = {
