@@ -390,13 +390,13 @@ local function makeLogo(parent, size, zIndex)
 end
 
 local function makeWindow()
-	local existing = PlayerGui:FindFirstChild("RobRunLoader")
+	local existing = PlayerGui:FindFirstChild("EgoLoader")
 	if existing then
 		existing:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "RobRunLoader"
+	gui.Name = "EgoLoader"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 999999
@@ -405,12 +405,12 @@ local function makeWindow()
 	end)
 	gui.Parent = PlayerGui
 
-	local oldBlur = Lighting:FindFirstChild("RobRunLoaderBlur")
+	local oldBlur = Lighting:FindFirstChild("EgoLoaderBlur")
 	if oldBlur then
 		oldBlur:Destroy()
 	end
 	local blurEffect = Instance.new("BlurEffect")
-	blurEffect.Name = "RobRunLoaderBlur"
+	blurEffect.Name = "EgoLoaderBlur"
 	blurEffect.Size = 10
 	blurEffect.Parent = Lighting
 
@@ -1221,7 +1221,7 @@ local function makeWindow()
 		{ name = "Dropzone", tag = "DZ", key = "dropzone" },
 		{ name = "Operation One", tag = "O1", key = "operationone" },
 		{ name = "Phantom Forces", tag = "PF", key = "phantomforces" },
-		{ name = "Steal and Run", tag = "SR", key = "stealrun", locked = true },
+		{ name = "Steal and Run", tag = "SR", key = "stealrun" },
 	}
 
 	local listTop = 86
