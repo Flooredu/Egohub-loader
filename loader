@@ -390,13 +390,13 @@ local function makeLogo(parent, size, zIndex)
 end
 
 local function makeWindow()
-	local existing = PlayerGui:FindFirstChild("EgoLoader")
+	local existing = PlayerGui:FindFirstChild("RobRunLoader")
 	if existing then
 		existing:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "EgoLoader"
+	gui.Name = "RobRunLoader"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 999999
@@ -405,12 +405,12 @@ local function makeWindow()
 	end)
 	gui.Parent = PlayerGui
 
-	local oldBlur = Lighting:FindFirstChild("EgoLoaderBlur")
+	local oldBlur = Lighting:FindFirstChild("RobRunLoaderBlur")
 	if oldBlur then
 		oldBlur:Destroy()
 	end
 	local blurEffect = Instance.new("BlurEffect")
-	blurEffect.Name = "EgoLoaderBlur"
+	blurEffect.Name = "RobRunLoaderBlur"
 	blurEffect.Size = 10
 	blurEffect.Parent = Lighting
 
