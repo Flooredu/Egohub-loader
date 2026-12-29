@@ -1208,7 +1208,10 @@ local function makeWindow()
 	local busy = false
 	local infoBusy = false
 	local currentKey = nil
+	local currentAuth = nil
+	local currentExpiresAt = nil
 	local countdownToken = 0
+	local authRefreshSerial = 0
 	local launch
 	local launchButtons = {}
 	local productImages = {}
@@ -1405,6 +1408,7 @@ local function makeWindow()
 		stopCountdown()
 		local myToken = countdownToken
 		expiresAt = tonumber(expiresAt)
+		currentExpiresAt = expiresAt
 		if not expiresAt then
 			timerLabel.Text = "Lifetime"
 			timerLabel.TextColor3 = T.accent
@@ -1469,8 +1473,30 @@ local function makeWindow()
 		pcall(fn)
 	end
 
+	local function startAuthRefresh(key)
+		authRefreshSerial += 1
+		local serial = authRefreshSerial
+		task.spawn(function()
+			while not closed and serial == authRefreshSerial and infoView.Visible and currentKey == key do
+				task.wait(20)
+				if closed or serial ~= authRefreshSerial or not infoView.Visible or currentKey ~= key then
+					break
+				end
+				local refreshed = authenticate(key)
+				if refreshed and serial == authRefreshSerial and currentKey == key and infoView.Visible and not closed then
+					currentAuth = refreshed
+					local newExpiresAt = tonumber(refreshed.expiresAt)
+					if newExpiresAt ~= currentExpiresAt then
+						startCountdown(newExpiresAt)
+					end
+				end
+			end
+		end)
+	end
+
 	local function showInfo(key, auth)
 		currentKey = key
+		currentAuth = auth
 		infoStatus.Text = ""
 		infoStatus.TextColor3 = T.sub
 		setLaunchState("Launch", true)
@@ -1482,6 +1508,7 @@ local function makeWindow()
 		window.Position = UDim2.fromScale(0.5, 0.5)
 		refreshWindow()
 		startCountdown(auth.expiresAt)
+		startAuthRefresh(key)
 		loadProductImages()
 	end
 
@@ -1560,6 +1587,7 @@ local function makeWindow()
 				infoStatus.TextColor3 = T.bad
 				return
 			end
+			currentAuth = auth
 			startCountdown(auth.expiresAt)
 			infoStatus.Text = "Downloading..."
 			infoStatus.TextColor3 = T.good
@@ -1600,6 +1628,9 @@ local function makeWindow()
 		if infoBusy then
 			return
 		end
+		authRefreshSerial += 1
+		currentAuth = nil
+		currentExpiresAt = nil
 		stopCountdown()
 		infoView.Visible = false
 		entryView.Visible = true
