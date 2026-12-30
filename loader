@@ -1,4 +1,3 @@
-print("[RobRun] Loader OK")
 
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
@@ -1036,7 +1035,7 @@ local function makeWindow()
 		if revealed then
 			box.Text = keyValue
 		elseif keyValue ~= "" then
-			box.Text = string.rep("•", math.min(#keyValue, 32))
+			box.Text = string.rep("â€¢", math.min(#keyValue, 32))
 		else
 			box.Text = ""
 		end
