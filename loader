@@ -428,13 +428,19 @@ local function makeLogo(parent, size, zIndex)
 end
 
 local function makeWindow()
-	local existing = PlayerGui:FindFirstChild("RobRunLoader")
-	if existing then
-		existing:Destroy()
+	for _, existing in ipairs(PlayerGui:GetChildren()) do
+		if existing:GetAttribute("EgoLoader") == true then
+			existing:Destroy()
+		end
+	end
+	local legacyGui = PlayerGui:FindFirstChild("RobRunLoader")
+	if legacyGui then
+		legacyGui:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "RobRunLoader"
+	gui.Name = "RobRunDutyDialog"
+	gui:SetAttribute("EgoLoader", true)
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 999999
@@ -443,12 +449,18 @@ local function makeWindow()
 	end)
 	gui.Parent = PlayerGui
 
-	local oldBlur = Lighting:FindFirstChild("RobRunLoaderBlur")
-	if oldBlur then
-		oldBlur:Destroy()
+	for _, oldBlur in ipairs(Lighting:GetChildren()) do
+		if oldBlur:GetAttribute("EgoLoaderBlur") == true then
+			oldBlur:Destroy()
+		end
+	end
+	local legacyBlur = Lighting:FindFirstChild("RobRunLoaderBlur")
+	if legacyBlur then
+		legacyBlur:Destroy()
 	end
 	local blurEffect = Instance.new("BlurEffect")
-	blurEffect.Name = "RobRunLoaderBlur"
+	blurEffect.Name = "RobRunModalBlur"
+	blurEffect:SetAttribute("EgoLoaderBlur", true)
 	blurEffect.Size = 10
 	blurEffect.Parent = Lighting
 
