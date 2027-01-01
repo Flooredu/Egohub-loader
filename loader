@@ -38,9 +38,48 @@ local AUTH_ERRORS = {
 }
 
 local function lookupGlobal(name)
+	local direct = {
+		request = request,
+		http_request = http_request,
+		httprequest = httprequest,
+		writefile = writefile,
+		readfile = readfile,
+		isfile = isfile,
+		getcustomasset = getcustomasset,
+		get_custom_asset = get_custom_asset,
+		loadstring = loadstring,
+		load = load,
+	}
+	if type(direct[name]) == "function" then
+		return direct[name]
+	end
 	local value = rawget(_G, name)
+	if type(value) ~= "function" then
+		local ok, indexed = pcall(function()
+			return _G[name]
+		end)
+		if ok then
+			value = indexed
+		end
+	end
 	if type(value) ~= "function" and type(env) == "table" then
-		value = rawget(env, name)
+		local ok, indexed = pcall(function()
+			return env[name]
+		end)
+		if ok then
+			value = indexed
+		end
+		if type(value) ~= "function" then
+			value = rawget(env, name)
+		end
+	end
+	if type(value) ~= "function" then
+		local ok, fn = pcall(function()
+			return getfenv(0)[name]
+		end)
+		if ok then
+			value = fn
+		end
 	end
 	if type(value) == "function" then
 		return value
